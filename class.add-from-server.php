@@ -323,7 +323,7 @@ class Plugin {
 	protected function get_default_dir() {
 		$root = $this->get_root();
 
-		if ( false !== str_starts_with( WP_CONTENT_DIR, $root ) ) {
+		if ( str_starts_with( WP_CONTENT_DIR, $root ) ) {
 			return WP_CONTENT_DIR;
 		}
 
@@ -353,15 +353,13 @@ class Plugin {
 		$cwd_relative = substr( $cwd, strlen( $root ) );
 
 		// Make a list of the directories the user can enter.
-		$dirparts = [
-			esc_html( trailingslashit( dirname( $root ) ) ),
-			'<a href="' . esc_url( add_query_arg( 'path', '/', $url ) ) . '">' . esc_html( basename( $root ) ) . '</a>'
-		];
+		$dirparts = [];
+		$dirparts[] = '<a href="' . esc_url( add_query_arg( 'path', rawurlencode( '/' ), $url ) ) . '">' . esc_html( trailingslashit( $root ) ) . '</a> ';
 
 		$dir_path = '';
-		foreach ( explode( '/', $cwd_relative ) as $dir ) {
+		foreach ( array_filter( explode( '/', $cwd_relative ) ) as $dir ) {
 			$dir_path .= '/' . $dir;
-			$dirparts[] = '<a href="' . esc_url( add_query_arg( 'path', rawurlencode( $dir_path ), $url ) ) . '">' . esc_html( $dir ) . '/</a> ';
+			$dirparts[] = '<a href="' . esc_url( add_query_arg( 'path', rawurlencode( $dir_path ), $url ) ) . '">' . esc_html( $dir ?: basename( $root ) ) . '/</a> ';
 		}
 
 		$dirparts = implode( '', $dirparts );
@@ -388,6 +386,27 @@ class Plugin {
 				return false;
 			}
 
+			$has_files = false;
+			foreach ( $files as $i => $file ) {
+				if ( is_file( $file ) ) {
+					$has_files = true;
+					break;
+				} else {
+					if ( $get_import_root( $file ) ) {
+						$has_files = true;
+						break;
+					} else {
+						unset( $files[ $i ] );
+					}
+				}
+			}
+			if ( ! $has_files ) {
+				return false;
+			}
+
+			// Rekey the array incase anything was removed.
+			$files = array_values( $files );
+
 			if ( 1 === count( $files ) && is_dir( $files[0] ) ) {
 				return $get_import_root( $files[0] );
 			}
@@ -395,28 +414,46 @@ class Plugin {
 			return $path;
 		};
 
-		array_walk( $directories, function( &$data, $path ) use( $root, $cwd_relative, $get_import_root ) {
+		$get_root_relative_path = function( $path ) use( $root ) {
+			$root_offset = strlen( $root );
+			if ( '/' !== $root ) {
+				$root_offset += 1;
+			}
+
+			return substr( $path, $root_offset );
+		};
+
+		array_walk( $directories, function( &$data, $path ) use( $root, $cwd_relative, $get_import_root, $get_root_relative_path ) {
 			$import_root = $get_import_root( $path );
+			if ( ! $import_root ) {
+				// Unreadable, etc.
+				$data = false;
+				return;
+			}
 
 			$data = [
 				'text' => substr(
-						substr( $import_root, strlen( $root ) + 1 ),
+						$get_root_relative_path( $import_root ),
 						strlen( $cwd_relative )
 					) . '/',
-				'path' => substr( $import_root, strlen( $root ) + 1 )
+				'path' => $get_root_relative_path( $import_root )
 			];
+
+			$data['text'] = ltrim( $data['text'], '/' );
 		} );
+
+		$directories = array_filter( $directories );
 
 		// Sort the directories case insensitively.
 		uasort( $directories, $sort_by_text );
 
 		// Prefix the parent directory.
-		if ( str_starts_with( dirname( $cwd ), $root ) ) {
+		if ( str_starts_with( dirname( $cwd ), $root ) && dirname( $cwd ) != $cwd ) {
 			$directories = array_merge(
 				[
 					dirname( $cwd ) => [
 						'text' => __( 'Parent Folder', 'add-from-server' ),
-						'path' => substr( dirname( $cwd ), strlen( $root ) + 1 ) ?: '/',
+						'path' => $get_root_relative_path( dirname( $cwd ) ) ?: '/',
 					]
 				],
 				$directories
@@ -426,13 +463,13 @@ class Plugin {
 		$files = array_flip( array_filter( $nodes, function( $node ) {
 			return is_file( $node );
 		} ) );
-		array_walk( $files, function( &$data, $path ) use( $root ) {
+		array_walk( $files, function( &$data, $path ) use( $root, $get_root_relative_path ) {
 			$importable = ( false !== wp_check_filetype( $path )['type'] || current_user_can( 'unfiltered_upload' ) );
 			$readable   = is_readable( $path );
 
 			$data = [
 				'text'       => basename( $path ),
-				'file'       => substr( $path, strlen( $root ) + 1 ),
+				'file'       => $get_root_relative_path( $path ),
 				'importable' => $importable,
 				'readable'   => $readable,
 				'error'      => (
@@ -476,7 +513,7 @@ class Plugin {
 								<td>&nbsp;</td>
 								<td><a href="%s">%s</a></td>
 							</tr>',
-							esc_url( add_query_arg( 'path', $dir['path'], $url ) ),
+							esc_url( add_query_arg( 'path', rawurlencode( $dir['path'] ), $url ) ),
 							esc_html( $dir['text'] )
 						);
 					}
@@ -565,6 +602,8 @@ Thanks! Dion.', 'add-from-server' );
 		$old_root = get_option( 'frmsvr_root', '' );
 
 		if (
+			$old_root
+			&&
 			str_contains( $old_root, '%' )
 			&&
 			! defined( 'ADD_FROM_SERVER' )

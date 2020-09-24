@@ -5,13 +5,13 @@ Add From Server
 * Requires at least: 5.4
 * Tested up to: 5.5
 * Requires PHP: 7.0
-* Stable tag: 3.4.2
+* Stable tag: 3.4.3
 
 Add From Server is designed to help ease the pain of bad web hosts, allowing you to upload files via FTP or SSH and later import them into WordPress.
 
 ## Description
 
-This plugin is officially unsupported. Please do not expect new features or bugfixes. Features may be removed at any time.
+This plugin offers limited support. Please do not expect new features or too many bugfixes. Features may be removed at any time.
 
 Add From Server is designed to help ease the pain of bad web hosts, allowing you to upload files via FTP or SSH and later import them into WordPress.
 
@@ -31,6 +31,11 @@ You may also want to look at using WP-CLI for media import purposes:
 https://developer.wordpress.org/cli/commands/media/import/
 
 ## Changelog
+
+### 3.4.3
+ * Better handling for `/` as the root path
+ * Better compatibility with certain WordPress docker images
+ * Better handling for some empty folders
 
 ### 3.4.2
  * Restore case insensitive alphabetical sorting
